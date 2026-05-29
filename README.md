@@ -3,6 +3,16 @@
 A premium, production-grade Flutter application designed to discover nearby BLE medical sensors, connect to them, and stream real-time vitals (Heart Rate, SpO2, and Body Temperature). Built with a state-of-the-art dark-mode aesthetic, micro-animations, real-time plotting, and comprehensive session diagnostics.
 
 ---
+## Screen shot
+<img width="346" height="743" alt="image" src="https://github.com/user-attachments/assets/311ed742-6400-473a-98f8-80e8b7600597" />
+<img width="358" height="725" alt="image" src="https://github.com/user-attachments/assets/29b6b30e-f9ee-4cca-8610-f0c52e0d2a62" />
+<img width="355" height="733" alt="image" src="https://github.com/user-attachments/assets/a697b275-f7ff-445e-812d-8a8b792001da" />
+<img width="352" height="713" alt="image" src="https://github.com/user-attachments/assets/b03b716e-c098-44cd-87e0-dc1c910bd015" />
+<img width="378" height="765" alt="image" src="https://github.com/user-attachments/assets/b69a5439-a588-4e5c-af9a-b7afb60ac1ff" />
+<img width="420" height="742" alt="image" src="https://github.com/user-attachments/assets/29834c03-5d5c-4e02-aa69-3ff4e3ae753a" />
+
+
+
 
 ## 🌟 Premium Features & Architecture Highlights
 
