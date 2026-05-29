@@ -1,3 +1,5 @@
+import 'dart:math';
+
 class VitalData {
   final DateTime timestamp;
   final int heartRate;          // Beats per minute
@@ -30,6 +32,24 @@ class VitalData {
         spo2: oxygen,
         temperature: temp,
         ecgValue: ecgVal,
+      );
+    } else if (bytes.length >= 2) {
+      // Standard BLE Heart Rate Measurement (0x2A37)
+      final flags = bytes[0];
+      final is16Bit = (flags & 0x01) == 1;
+      int hr = 0;
+      if (is16Bit && bytes.length >= 3) {
+        hr = (bytes[2] << 8) | bytes[1];
+      } else {
+        hr = bytes[1];
+      }
+
+      return VitalData(
+        timestamp: DateTime.now(),
+        heartRate: hr,
+        spo2: 0,
+        temperature: 0.0,
+        ecgValue: 0.0,
       );
     }
     

@@ -28,13 +28,21 @@ class RealBleRepository implements BleRepository {
     _scanResultsController.add([]);
 
     _scanSubscription?.cancel();
-    _scanSubscription = _ble.scanForDevices(withServices: serviceIds).listen(
+    _scanSubscription = _ble.scanForDevices(
+      withServices: serviceIds,
+      scanMode: ScanMode.lowLatency,
+    ).listen(
       (device) {
         final existing = _discoveredDevices[device.id];
         
+        // Preserve already discovered name if subsequent packets are empty
+        final displayName = device.name.trim().isEmpty
+            ? (existing != null && existing.name != 'Unknown Device' ? existing.name : 'Unknown Device')
+            : device.name;
+
         final bleDevice = BleDevice(
           id: device.id,
-          name: device.name.trim().isEmpty ? 'Unknown Device' : device.name,
+          name: displayName,
           rssi: device.rssi,
           isSimulated: false,
           advertisedServices: device.serviceUuids,

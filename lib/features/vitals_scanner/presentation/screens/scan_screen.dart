@@ -27,6 +27,8 @@ class _ScanScreenState extends ConsumerState<ScanScreen> with SingleTickerProvid
   bool _isScanning = false;
   int _rssiFilter = -100; // -100 to -40
   int _scanSecondsRemaining = 60; // 60 seconds (1 minute) convenient & under 1.5 min
+  bool _namedOnlyFilter = true; // Hide blank tracking beacons by default
+  bool _vitalsOnlyFilter = false; // Filter strictly for vitals sensors
   
   @override
   void initState() {
@@ -281,6 +283,9 @@ class _ScanScreenState extends ConsumerState<ScanScreen> with SingleTickerProvid
 
               // Filter Controls
               _buildFilterSection(),
+              
+              // Custom Filter Chips
+              _buildFilterChips(),
 
               // Devices List
               Expanded(
@@ -289,8 +294,24 @@ class _ScanScreenState extends ConsumerState<ScanScreen> with SingleTickerProvid
                     final filtered = devices.where((device) {
                       final matchesSearch = device.name.toLowerCase().contains(_searchController.text.toLowerCase()) ||
                           device.id.toLowerCase().contains(_searchController.text.toLowerCase());
+                      
                       final matchesRssi = device.rssi >= _rssiFilter;
-                      return matchesSearch && matchesRssi;
+                      
+                      // Hide nameless/blank tracker beacons if "Named Only" is active
+                      final matchesNamed = !_namedOnlyFilter || (device.name != 'Unknown Device' && device.name.trim().isNotEmpty);
+                      
+                      // Filter down to vitals monitors or devices advertising custom UUIDs
+                      final isVitals = device.name.toLowerCase().contains('vital') || 
+                          device.name.toLowerCase().contains('mock') || 
+                          device.name.toLowerCase().contains('test') || 
+                          device.name.toLowerCase().contains('patch') || 
+                          device.advertisedServices.any((uuid) => 
+                              uuid.toString().toUpperCase().contains('FFE0') || 
+                              uuid.toString().toUpperCase().contains('180D'));
+                      
+                      final matchesVitalsOnly = !_vitalsOnlyFilter || isVitals;
+
+                      return matchesSearch && matchesRssi && matchesNamed && matchesVitalsOnly;
                     }).toList();
 
                     if (filtered.isEmpty) {
@@ -570,6 +591,102 @@ class _ScanScreenState extends ConsumerState<ScanScreen> with SingleTickerProvid
             ],
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildFilterChips() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            // 1. Hide Nameless Chip
+            GestureDetector(
+              onTap: () {
+                setState(() {
+                  _namedOnlyFilter = !_namedOnlyFilter;
+                });
+              },
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: _namedOnlyFilter 
+                      ? AppTheme.primary.withOpacity(0.12) 
+                      : AppTheme.surfaceLight.withOpacity(0.4),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: _namedOnlyFilter 
+                        ? AppTheme.primary.withOpacity(0.4) 
+                        : AppTheme.surfaceLight,
+                    width: 1.5,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      _namedOnlyFilter ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+                      size: 14,
+                      color: _namedOnlyFilter ? AppTheme.primary : AppTheme.textMuted,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Named Devices',
+                      style: TextStyle(
+                        color: _namedOnlyFilter ? AppTheme.primary : AppTheme.textSecondary,
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            // 2. Vitals Sensors Only Chip
+            GestureDetector(
+              onTap: () {
+                setState(() {
+                  _vitalsOnlyFilter = !_vitalsOnlyFilter;
+                });
+              },
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: _vitalsOnlyFilter 
+                      ? AppTheme.secondary.withOpacity(0.12) 
+                      : AppTheme.surfaceLight.withOpacity(0.4),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: _vitalsOnlyFilter 
+                        ? AppTheme.secondary.withOpacity(0.4) 
+                        : AppTheme.surfaceLight,
+                    width: 1.5,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      _vitalsOnlyFilter ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+                      size: 14,
+                      color: _vitalsOnlyFilter ? AppTheme.secondary : AppTheme.textMuted,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Vitals Sensors Only',
+                      style: TextStyle(
+                        color: _vitalsOnlyFilter ? AppTheme.secondary : AppTheme.textSecondary,
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

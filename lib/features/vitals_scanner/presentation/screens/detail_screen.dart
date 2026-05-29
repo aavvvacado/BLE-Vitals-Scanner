@@ -39,7 +39,7 @@ class _DetailScreenState extends ConsumerState<DetailScreen> with SingleTickerPr
       duration: const Duration(milliseconds: 800),
     )..repeat(reverse: true);
 
-    // Trigger connection sequence
+    // Trigger connection sequence with a 600ms hardware transition delay
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final bleDevice = BleDevice(
         id: widget.deviceId,
@@ -49,7 +49,12 @@ class _DetailScreenState extends ConsumerState<DetailScreen> with SingleTickerPr
         advertisedServices: const [],
         lastSeen: DateTime.now(),
       );
-      ref.read(connectionManagerProvider.notifier).connect(bleDevice);
+      
+      Future.delayed(const Duration(milliseconds: 600), () {
+        if (mounted) {
+          ref.read(connectionManagerProvider.notifier).connect(bleDevice);
+        }
+      });
       
       // Start duration elapsed timer
       _sessionTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
@@ -71,6 +76,8 @@ class _DetailScreenState extends ConsumerState<DetailScreen> with SingleTickerPr
   void dispose() {
     _pulseController.dispose();
     _sessionTimer?.cancel();
+    // Proactively close BLE link and cancel connection streams to release hardware
+    ref.read(connectionManagerProvider.notifier).disconnect();
     super.dispose();
   }
 
@@ -116,9 +123,11 @@ class _DetailScreenState extends ConsumerState<DetailScreen> with SingleTickerPr
                         _buildVitalsGrid(connState),
                         const SizedBox(height: 20),
 
-                        // ECG Graphical wave plotter
-                        _buildECGWavePanel(connState),
-                        const SizedBox(height: 20),
+                        // ECG Graphical wave plotter (Only show if we are actively receiving non-zero ECG stream data)
+                        if (connState.vitalsHistory.isNotEmpty && connState.vitalsHistory.any((v) => v.ecgValue != 0.0)) ...[
+                          _buildECGWavePanel(connState),
+                          const SizedBox(height: 20),
+                        ],
 
                         // GATT Attributes Explorer
                         _buildGattAttributesExplorer(connState),
@@ -294,18 +303,14 @@ class _DetailScreenState extends ConsumerState<DetailScreen> with SingleTickerPr
     final spo2 = vitals?.spo2 ?? 0;
     final temp = vitals?.temperature ?? 0.0;
 
-    return GridView.count(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      crossAxisCount: 2,
-      crossAxisSpacing: 12,
-      mainAxisSpacing: 12,
-      childAspectRatio: 1.15,
-      children: [
-        // 1. Heart Rate Card
+    final cards = <Widget>[];
+
+    // Show Heart Rate only if it has a valid active streaming value (> 0)
+    if (hr > 0) {
+      cards.add(
         _buildVitalCard(
           title: 'HEART RATE',
-          value: hr > 0 ? '$hr' : '--',
+          value: '$hr',
           unit: 'bpm',
           icon: ScaleTransition(
             scale: Tween<double>(begin: 0.9, end: 1.15).animate(
@@ -314,40 +319,74 @@ class _DetailScreenState extends ConsumerState<DetailScreen> with SingleTickerPr
             child: const Icon(Icons.favorite, color: AppTheme.danger, size: 28),
           ),
           color: AppTheme.danger,
-          status: hr == 0 ? 'Loading...' : (hr < 60 ? 'Bradycardia' : (hr > 100 ? 'Tachycardia' : 'Healthy')),
+          status: hr < 60 ? 'Bradycardia' : (hr > 100 ? 'Tachycardia' : 'Healthy'),
         ),
-        // 2. Oxygen Saturation Card
+      );
+    }
+
+    // Show SpO2 only if it has a valid active streaming value (> 0)
+    if (spo2 > 0) {
+      cards.add(
         _buildVitalCard(
           title: 'SPO2 LEVEL',
-          value: spo2 > 0 ? '$spo2' : '--',
+          value: '$spo2',
           unit: '%',
           icon: const Icon(Icons.water_drop, color: AppTheme.primary, size: 28),
           color: AppTheme.primary,
-          status: spo2 == 0 ? 'Loading...' : (spo2 < 95 ? 'Low Oxygen' : 'Optimal'),
+          status: spo2 < 95 ? 'Low Oxygen' : 'Optimal',
         ),
-        // 3. Temperature Card
+      );
+    }
+
+    // Show Temperature only if it has a valid active streaming value (> 0.0)
+    if (temp > 0.0) {
+      cards.add(
         _buildVitalCard(
           title: 'BODY TEMP',
-          value: temp > 0.0 ? temp.toStringAsFixed(1) : '--',
+          value: temp.toStringAsFixed(1),
           unit: '°C',
           icon: const Icon(Icons.thermostat, color: AppTheme.accent, size: 28),
           color: AppTheme.accent,
-          status: temp == 0.0 ? 'Loading...' : (temp > 37.5 ? 'Feverish' : (temp < 35.5 ? 'Hypothermia' : 'Healthy')),
+          status: temp > 37.5 ? 'Feverish' : (temp < 35.5 ? 'Hypothermia' : 'Healthy'),
         ),
-        // 4. Battery Level Card (Reads 2A19 if available or shows simulation status)
-        _buildVitalCard(
-          title: 'DEVICE SENSOR',
-          value: widget.isSimulated ? 'Mock' : 'BLE',
-          unit: widget.isSimulated ? 'patch' : 'hardware',
-          icon: Icon(
-            widget.isSimulated ? Icons.rocket_launch : Icons.bluetooth_connected,
-            color: AppTheme.success,
-            size: 28,
-          ),
+      );
+    }
+
+    // Always show device sensor connection card
+    cards.add(
+      _buildVitalCard(
+        title: 'DEVICE SENSOR',
+        value: widget.isSimulated ? 'Mock' : 'BLE',
+        unit: widget.isSimulated ? 'patch' : 'hardware',
+        icon: Icon(
+          widget.isSimulated ? Icons.rocket_launch : Icons.bluetooth_connected,
           color: AppTheme.success,
-          status: 'Active Connection',
+          size: 28,
         ),
-      ],
+        color: AppTheme.success,
+        status: 'Active Connection',
+      ),
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // If there's only 1 card (Device Sensor), make it full-width. Otherwise, make it half-width.
+        final double cardWidth = cards.length == 1 
+            ? constraints.maxWidth 
+            : (constraints.maxWidth - 12) / 2;
+            
+        return Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: cards.map((card) {
+            return SizedBox(
+              width: cardWidth,
+              height: 120,
+              child: card,
+            );
+          }).toList(),
+        );
+      },
     );
   }
 
